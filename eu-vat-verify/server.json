@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.workers.kiguary.eu-vat-verify/eu-vat-verify",
+  "title": "EU VAT Verify (VIES + IBAN)",
+  "description": "Live EU VAT (VIES) verification & IBAN validation via MPP (Tempo USDC.e, $0.005/call).",
+  "version": "0.4.0",
+  "websiteUrl": "https://eu-vat-verify.kiguary.workers.dev/",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://eu-vat-verify.kiguary.workers.dev/mcp"
+    }
+  ]
+}

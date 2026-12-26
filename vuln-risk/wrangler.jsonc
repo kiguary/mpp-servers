@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "vuln-risk",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vuln-risk-mpp",
+      // Substituir pelo database_id real após aprovação do André para criar a D1 em produção
+      "database_id": "f4551783-5370-4211-9e01-cac28cd44ad7",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 6 * * *"]
+  },
+  "vars": {
+    "PRICE_CVE_LOOKUP": "0.002",
+    "PRICE_PACKAGE_CHECK": "0.003",
+    "PRICE_BATCH_CHECK": "0.02",
+    "MPP_TESTNET": "false",
+    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50"
+  }
+  // Secrets em produção (só após aprovação do André): MPP_SECRET_KEY, MPP_RECIPIENT
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.workers.kiguary.lei-verify/lei-verify",
+  "title": "Global LEI Verify (GLEIF + BIC)",
+  "description": "Live Global LEI (GLEIF) & BIC lookup + parent hierarchy via MPP (Tempo USDC.e, $0.005/call).",
+  "version": "0.1.0",
+  "websiteUrl": "https://lei-verify.kiguary.workers.dev/",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://lei-verify.kiguary.workers.dev/mcp"
+    }
+  ]
+}

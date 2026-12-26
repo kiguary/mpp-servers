@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "lei-verify",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat"],
+    "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lei-verify-mpp",
+      "database_id": "d07dc9fe-4502-4c16-825f-913c08feaaa0"
+    }
+  ],
+  "vars": {
+    "PRICE_LEI_LOOKUP": "0.005",
+    "PRICE_LEI_SEARCH": "0.005",
+    "MPP_TESTNET": "false",
+    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50"
+  }
+  // Secrets em produção (só após aprovação do André): MPP_SECRET_KEY, MPP_RECIPIENT
+}

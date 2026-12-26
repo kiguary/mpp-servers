@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.workers.kiguary.vuln-risk/vuln-risk",
+  "title": "Vuln Risk (OSV + EPSS + CISA KEV)",
+  "description": "OSV + FIRST EPSS + CISA KEV vulnerability risk verdicts via MPP (Tempo USDC.e, from $0.002/call).",
+  "version": "0.1.0",
+  "websiteUrl": "https://vuln-risk.kiguary.workers.dev/",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://vuln-risk.kiguary.workers.dev/mcp"
+    }
+  ]
+}

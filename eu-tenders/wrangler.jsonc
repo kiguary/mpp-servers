@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "eu-tenders",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "eu-tenders-mpp",
+      // D1 remota eu-tenders-mpp (plano Free)
+      "database_id": "d28346df-921d-4034-b222-d6fa47f89fea",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "PRICE_TENDER_SEARCH": "0.005",
+    "PRICE_TENDER_NOTICE": "0.005",
+    "MPP_TESTNET": "false",
+    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50"
+  }
+  // Secrets em produção (só após aprovação do André): MPP_SECRET_KEY, MPP_RECIPIENT
+}

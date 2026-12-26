@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "eu-vat-verify",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "eu-vat-verify-mpp", "database_id": "8267a51c-a914-4e39-82f0-ace82671c094" }],
+  "vars": { "PRICE_VAT_VERIFY": "0.005", "MPP_TESTNET": "false", "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50" }
+  // Secrets (o André): MPP_SECRET_KEY, MPP_RECIPIENT. Mainnet: MPP_TESTNET=false + MPP_CURRENCY
+}

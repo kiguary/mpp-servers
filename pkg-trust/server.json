@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.workers.kiguary.pkg-trust/pkg-trust",
+  "title": "Pkg Trust (package trust score)",
+  "description": "Package trust score: SPDX license, OpenSSF Scorecard, OSV malware, typosquatting. MPP from $0.003.",
+  "version": "0.1.0",
+  "websiteUrl": "https://pkg-trust.kiguary.workers.dev/",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://pkg-trust.kiguary.workers.dev/mcp"
+    }
+  ]
+}

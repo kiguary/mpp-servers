@@ -1,0 +1,4 @@
+node_modules
+.dev.vars
+.wrangler
+.mcp-registry-ed25519.key

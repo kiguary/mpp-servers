@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pkg-trust",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pkg-trust-mpp",
+      // D1 remota pkg-trust-mpp (criada 26 dez 2026 após aprovação do André)
+      "database_id": "929d4865-f117-40e3-829f-1c909a549d49",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "PRICE_PACKAGE_TRUST": "0.003",
+    "PRICE_BATCH_TRUST": "0.02",
+    "MPP_TESTNET": "false",
+    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50"
+  }
+  // Secrets em produção (só após aprovação do André): MPP_SECRET_KEY, MPP_RECIPIENT
+}

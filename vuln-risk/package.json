@@ -1,0 +1,36 @@
+{
+  "name": "vuln-risk",
+  "version": "0.1.0",
+  "description": "Unified vulnerability risk intelligence combining OSV, FIRST EPSS, and CISA KEV (cached in D1) in a single pay-per-call MPP API & remote MCP server.",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "wrangler dev --local --port 8797",
+    "d1:migrate:local": "wrangler d1 migrations apply vuln-risk-mpp --local",
+    "seed:kev:local": "node scripts/seed-kev-local.mjs",
+    "smoke": "node --experimental-strip-types test/smoke.mts",
+    "test:logic": "node --experimental-strip-types test/logic.mts",
+    "dry-run": "wrangler deploy --dry-run --minify --outdir /tmp/vuln-risk-dist",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:mcp": "node scripts/test-mcp-inspector.mjs"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.37.1",
+    "hono": "^5.0.3",
+    "mppx": "^0.23.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@modelcontextprotocol/inspector": "^2.21.0",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.176.0"
+  }
+}

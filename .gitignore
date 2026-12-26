@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Wrangler / Miniflare local state
+.wrangler/
+dist/
+.mf/
+
+# Secrets and local environment — never commit
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+*.pem
+*.key
+.registry-key.pem
+.mcp-registry-ed25519.key
+
+# Monitoring / local state
+.monitor-state.json
+
+# Logs and OS files
+*.log
+npm-debug.log*
+.DS_Store
+
+# Build output
+coverage/
