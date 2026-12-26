@@ -2,12 +2,20 @@ import { env } from "cloudflare:workers";
 import { applyD1Migrations, createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
-import { syncStep, syncSteps, CHUNK_BYTES } from "../src/ingest";
+import { syncStep, syncSteps, CHUNK_BYTES, MAX_DAILY_D1_WRITES } from "../src/ingest";
 import { screenName, getEntity } from "../src/screen";
 import { CsvStreamParser, parseCsvStream } from "../src/csv";
 import { normalizeName, nameSimilarity } from "../src/normalize";
 import migrationSql from "../migrations/0001_init.sql?raw";
+import migrationDiffSql from "../migrations/0002_diff_sync.sql?raw";
 import { call, decodeChallenge, mcp, TEST_RECIPIENT } from "./helpers";
+
+const MONDAY = "2026-12-21T08:00:00.000Z";
+const TUESDAY = "2026-12-22T08:00:00.000Z";
+const WEDNESDAY = "2026-12-23T08:00:00.000Z";
+const THURSDAY = "2026-12-24T08:00:00.000Z";
+const FRIDAY = "2026-12-25T08:00:00.000Z";
+const SATURDAY = "2026-12-26T08:00:00.000Z";
 
 const DB = (env as unknown as { DB: D1Database }).DB;
 
@@ -61,6 +69,7 @@ const UK_CSV = "Report Date: 23-Dec-2026\n" + [
 const FILES: Record<string, string> = { sdn: OFAC_SDN, alt: OFAC_ALT, eu: EU_CSV, uk: UK_CSV };
 const seen: string[] = [];
 const rangeLog: string[] = [];
+let fixtureGen = 1;
 
 function fileFor(url: string): string | null {
   if (url.includes("SDN.CSV")) return FILES.sdn;
@@ -72,7 +81,7 @@ function fileFor(url: string): string | null {
 
 function rangeResponse(body: string, range: string | null): Response {
   const bytes = new TextEncoder().encode(body);
-  const headers: Record<string, string> = { etag: '"fixture-' + bytes.length + '"', "accept-ranges": "bytes", "last-modified": "Fri, 18 Dec 2026 16:32:31 GMT" };
+  const headers: Record<string, string> = { etag: '"fixture-' + fixtureGen + "-" + bytes.length + '"', "accept-ranges": "bytes", "last-modified": "Fri, 18 Dec 2026 16:32:31 GMT" };
   if (!range) return new Response(bytes, { status: 200, headers: { ...headers, "content-length": String(bytes.length) } });
   const m = /bytes=(\d+)-(\d+)/.exec(range)!;
   const start = Number(m[1]);
@@ -83,7 +92,10 @@ function rangeResponse(body: string, range: string | null): Response {
 }
 
 beforeAll(async () => {
-  await applyD1Migrations(DB, [{ name: "0001_init.sql", queries: splitSql(migrationSql) }]);
+  await applyD1Migrations(DB, [
+    { name: "0001_init.sql", queries: splitSql(migrationSql) },
+    { name: "0002_diff_sync.sql", queries: splitSql(migrationDiffSql) },
+  ]);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     seen.push(url);
@@ -114,8 +126,25 @@ async function expect402(path: string, amount: string, init?: RequestInit) {
 }
 
 async function loadAll() {
-  const steps = await syncSteps(DB, 200);
+  const steps = [];
+  for (const day of [MONDAY, WEDNESDAY, FRIDAY]) {
+    steps.push(...await syncSteps(DB, 200, day));
+  }
   return steps;
+}
+
+async function snapshotEntities() {
+  const rows = await DB.prepare(
+    "SELECT id, source, source_ref, entity_type, primary_name, normalized_name, aliases_json, countries_json, programs_json, remarks, updated_at, names_norm_json, content_hash FROM sanctions_entities ORDER BY id",
+  ).all<Record<string, unknown>>();
+  const fts = await DB.prepare("SELECT entity_id, source, name_text FROM sanctions_fts ORDER BY entity_id").all<Record<string, unknown>>();
+  return { entities: rows.results ?? [], fts: fts.results ?? [] };
+}
+
+async function forceRecheck(day: string) {
+  fixtureGen++;
+  await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key LIKE 'checked_%'").run();
+  return syncSteps(DB, 200, day);
 }
 
 describe("parser CSV em streaming", () => {
@@ -152,9 +181,9 @@ describe("migração D1 + FTS5 + ingestão incremental (cron)", () => {
     expect(fts).toBeTruthy();
     const steps = await loadAll();
     expect(steps[steps.length - 1].action).toBe("idle");
-    expect(steps.some((s) => s.action === "swapped" && s.source === "OFAC")).toBe(true);
-    expect(steps.some((s) => s.action === "swapped" && s.source === "EU")).toBe(true);
-    expect(steps.some((s) => s.action === "swapped" && s.source === "UK")).toBe(true);
+    expect(steps.some((s) => s.action === "synced" && s.source === "OFAC")).toBe(true);
+    expect(steps.some((s) => s.action === "synced" && s.source === "EU")).toBe(true);
+    expect(steps.some((s) => s.action === "synced" && s.source === "UK")).toBe(true);
     const counts = await DB.prepare("SELECT source, COUNT(*) AS n FROM sanctions_entities GROUP BY source").all<{ source: string; n: number }>();
     const map = Object.fromEntries(counts.results.map((r) => [r.source, r.n]));
     expect(map).toEqual({ OFAC: 5, EU: 3, UK: 3 });
@@ -194,9 +223,13 @@ describe("migração D1 + FTS5 + ingestão incremental (cron)", () => {
 
   it("segunda passagem sem alterações salta o download completo (fingerprint)", async () => {
     await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key LIKE 'checked_%'").run();
-    const steps = await syncSteps(DB, 10);
-    expect(steps.filter((s) => s.action === "skipped_unchanged").length).toBe(3);
-    expect(steps[steps.length - 1].action).toBe("idle");
+    const mon = await syncSteps(DB, 10, MONDAY);
+    const wed = await syncSteps(DB, 10, WEDNESDAY);
+    const fri = await syncSteps(DB, 10, FRIDAY);
+    expect(mon.some((s) => s.action === "skipped_unchanged" && s.source === "OFAC")).toBe(true);
+    expect(wed.some((s) => s.action === "skipped_unchanged" && s.source === "EU")).toBe(true);
+    expect(fri.some((s) => s.action === "skipped_unchanged" && s.source === "UK")).toBe(true);
+    expect(mon[mon.length - 1].action).toBe("idle");
   });
 
   it("scheduled() executa um passo sem erro", async () => {
@@ -207,6 +240,154 @@ describe("migração D1 + FTS5 + ingestão incremental (cron)", () => {
 
   it("CHUNK_BYTES mantém cada bloco pequeno", () => {
     expect(CHUNK_BYTES).toBeLessThanOrEqual(1024 * 1024);
+    expect(MAX_DAILY_D1_WRITES).toBe(30_000);
+  });
+
+  it("content_hash existe após a migração 0002", async () => {
+    const cols = await DB.prepare("PRAGMA table_info(sanctions_entities)").all<{ name: string }>();
+    expect(cols.results.map((c) => c.name)).toContain("content_hash");
+  });
+});
+
+describe("diff-only sync, calendário semanal e tecto diário D1", () => {
+  it("re-sincronizar um feed idêntico escreve 0 linhas de entidade/FTS", async () => {
+    await DB.prepare("UPDATE sanctions_entities SET content_hash = NULL").run();
+    const before = await snapshotEntities();
+    expect(before.entities.length).toBe(11);
+    const steps = await forceRecheck(MONDAY);
+    expect(steps.some((s) => s.action === "synced" && s.source === "OFAC")).toBe(true);
+    const after = await snapshotEntities();
+    const ofacBefore = before.entities.filter((r) => r.source === "OFAC");
+    const ofacAfter = after.entities.filter((r) => r.source === "OFAC");
+    expect(ofacAfter).toEqual(ofacBefore);
+    expect(after.fts.filter((r) => r.source === "OFAC")).toEqual(before.fts.filter((r) => r.source === "OFAC"));
+    expect(ofacAfter.every((r) => r.content_hash === null)).toBe(true);
+  });
+
+  it("1 adicionada, 1 modificada e 1 removida actualiza só essas 3 entidades e o FTS5", async () => {
+    const before = await snapshotEntities();
+    const untouched = before.entities.find((r) => r.id === "OFAC:4238")!;
+    FILES.sdn = [
+      `306,"BANCO NACIONAL DE CUBA",-0- ,"CUBA",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"a.k.a. 'BNC'."`,
+      '2674,"ABBAS, Abu","individual","SDGT","Director of PALESTINE LIBERATION FRONT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"DOB 10 Dec 1948; nationality Palestinian."',
+      '4238,"MAR AZUL","vessel","CUBA",-0- ,"CL2192","Tug",-0- ,"212","Cuba","Samir de Navegacion S.A.",-0- ',
+      '15432,"EP-GOL RENAMED","aircraft","SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"Aircraft Model IL-76TD."',
+      '7777,"NUEVA ENTIDAD TEST","individual","CUBA",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"Added for diff test."',
+      "\x1a",
+      "",
+    ].join("\r\n");
+    const steps = await forceRecheck(MONDAY);
+    expect(steps.some((s) => s.action === "synced" && s.source === "OFAC")).toBe(true);
+
+    const gone = await DB.prepare("SELECT id FROM sanctions_entities WHERE id = 'OFAC:9639'").first();
+    expect(gone).toBeNull();
+    const goneFts = await DB.prepare("SELECT entity_id FROM sanctions_fts WHERE entity_id = 'OFAC:9639'").first();
+    expect(goneFts).toBeNull();
+
+    const modified = await DB.prepare("SELECT primary_name, content_hash FROM sanctions_entities WHERE id = 'OFAC:15432'").first<{ primary_name: string; content_hash: string | null }>();
+    expect(modified?.primary_name).toBe("EP-GOL RENAMED");
+    expect(modified?.content_hash).toBeTruthy();
+
+    const added = await DB.prepare("SELECT primary_name FROM sanctions_entities WHERE id = 'OFAC:7777'").first<{ primary_name: string }>();
+    expect(added?.primary_name).toBe("NUEVA ENTIDAD TEST");
+
+    const still = await DB.prepare("SELECT updated_at, primary_name FROM sanctions_entities WHERE id = 'OFAC:4238'").first<{ updated_at: string; primary_name: string }>();
+    expect(still?.updated_at).toBe(untouched.updated_at);
+    expect(still?.primary_name).toBe(untouched.primary_name);
+
+    const renamed = await screenName(DB, { name: "EP-GOL RENAMED" });
+    expect(renamed.matches.some((m) => m.id === "OFAC:15432")).toBe(true);
+    const addedHit = await screenName(DB, { name: "NUEVA ENTIDAD TEST" });
+    expect(addedHit.matches.some((m) => m.id === "OFAC:7777")).toBe(true);
+    const removedHit = await screenName(DB, { name: "AEROCARIBBEAN AIRLINES" });
+    expect(removedHit.matches.some((m) => m.id === "OFAC:9639")).toBe(false);
+    const oldName = await screenName(DB, { name: "EP-GOL" });
+    expect(oldName.matches.some((m) => m.id === "OFAC:15432" && m.matched_name === "EP-GOL")).toBe(false);
+
+    FILES.sdn = OFAC_SDN;
+    await forceRecheck(MONDAY);
+    expect((await DB.prepare("SELECT id FROM sanctions_entities WHERE id = 'OFAC:9639'").first())?.id).toBe("OFAC:9639");
+    expect(await DB.prepare("SELECT id FROM sanctions_entities WHERE id = 'OFAC:7777'").first()).toBeNull();
+  });
+
+  it("o calendário arranca OFAC à segunda, EU à quarta, UK à sexta e fica idle nos outros dias", async () => {
+    await DB.prepare("DELETE FROM sanctions_meta WHERE key = 'sync_job'").run();
+    await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key LIKE 'checked_%'").run();
+    seen.length = 0;
+    expect((await syncStep(DB, TUESDAY)).action).toBe("idle");
+    expect((await syncStep(DB, THURSDAY)).action).toBe("idle");
+    expect((await syncStep(DB, SATURDAY)).action).toBe("idle");
+    expect(seen).toEqual([]);
+
+    const mon = await syncStep(DB, MONDAY);
+    expect(mon.source).toBe("OFAC");
+    expect(["started", "skipped_unchanged"]).toContain(mon.action);
+    if (mon.action === "started") {
+      const finished = await syncSteps(DB, 200, MONDAY);
+      expect(finished.some((s) => s.action === "synced" && s.source === "OFAC") || finished[finished.length - 1].action === "idle").toBe(true);
+    }
+
+    await DB.prepare("DELETE FROM sanctions_meta WHERE key = 'sync_job'").run();
+    await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key = 'checked_EU'").run();
+    const wed = await syncStep(DB, WEDNESDAY);
+    expect(wed.source).toBe("EU");
+    expect(["started", "skipped_unchanged"]).toContain(wed.action);
+    if (wed.action === "started") await syncSteps(DB, 200, WEDNESDAY);
+
+    await DB.prepare("DELETE FROM sanctions_meta WHERE key = 'sync_job'").run();
+    await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key = 'checked_UK'").run();
+    const fri = await syncStep(DB, FRIDAY);
+    expect(fri.source).toBe("UK");
+    expect(["started", "skipped_unchanged"]).toContain(fri.action);
+    if (fri.action === "started") await syncSteps(DB, 200, FRIDAY);
+  });
+
+  it("ao atingir MAX_DAILY_D1_WRITES pausa sem erro e retoma no dia UTC seguinte", async () => {
+    FILES.sdn = [
+      `306,"BANCO NACIONAL DE CUBA",-0- ,"CUBA",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"a.k.a. 'BNC'."`,
+      '2674,"ABBAS, Abu","individual","SDGT","Director of PALESTINE LIBERATION FRONT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"DOB 10 Dec 1948; nationality Palestinian."',
+      '4238,"MAR AZUL","vessel","CUBA",-0- ,"CL2192","Tug",-0- ,"212","Cuba","Samir de Navegacion S.A.",-0- ',
+      '15432,"EP-GOL BUDGET","aircraft","SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"Aircraft Model IL-76TD."',
+      '9639,"AEROCARIBBEAN AIRLINES BUDGET",-0- ,"CUBA] [RUSSIA-EO14024",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ',
+      '8888,"BUDGET CAP ENTITY","entity","CUBA",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"Budget resume test."',
+      "\x1a",
+      "",
+    ].join("\r\n");
+    fixtureGen++;
+    await DB.prepare("DELETE FROM sanctions_meta WHERE key = 'sync_job'").run();
+    await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key = 'checked_OFAC'").run();
+    await DB.prepare("DELETE FROM sanctions_meta WHERE key LIKE 'daily_writes_%'").run();
+
+    const opts = { maxDailyWrites: 12 };
+    const mondaySteps = await syncSteps(DB, 80, MONDAY, opts);
+    expect(mondaySteps.some((s) => s.action === "paused_budget")).toBe(true);
+    expect(mondaySteps.every((s) => s.action !== "error")).toBe(true);
+    const job = await DB.prepare("SELECT value FROM sanctions_meta WHERE key = 'sync_job'").first<{ value: string }>();
+    expect(job?.value).toBeTruthy();
+    const daily = await DB.prepare("SELECT value FROM sanctions_meta WHERE key = 'daily_writes_2026-12-21'").first<{ value: string }>();
+    expect(Number(daily?.value ?? "0")).toBeLessThanOrEqual(12);
+
+    const tuesdayResume = await syncSteps(DB, 80, TUESDAY, opts);
+    expect(tuesdayResume.every((s) => s.action !== "error")).toBe(true);
+    const wedResume = await syncSteps(DB, 80, "2026-12-23T08:00:00.000Z", opts);
+    const thuResume = await syncSteps(DB, 80, THURSDAY, opts);
+    const friResume = await syncSteps(DB, 80, FRIDAY, opts);
+    const all = [...tuesdayResume, ...wedResume, ...thuResume, ...friResume];
+    const done = await DB.prepare("SELECT value FROM sanctions_meta WHERE key = 'sync_job'").first();
+    if (done) {
+      const sat = await syncSteps(DB, 80, SATURDAY, opts);
+      all.push(...sat);
+    }
+    expect(all.every((s) => s.action !== "error")).toBe(true);
+    const added = await DB.prepare("SELECT primary_name FROM sanctions_entities WHERE id = 'OFAC:8888'").first<{ primary_name: string }>();
+    expect(added?.primary_name).toBe("BUDGET CAP ENTITY");
+    const leftover = await DB.prepare("SELECT value FROM sanctions_meta WHERE key = 'sync_job'").first();
+    expect(leftover).toBeNull();
+
+    FILES.sdn = OFAC_SDN;
+    fixtureGen++;
+    await DB.prepare("UPDATE sanctions_meta SET value = '2000-01-01T00:00:00.000Z' WHERE key = 'checked_OFAC'").run();
+    await syncSteps(DB, 200, MONDAY);
   });
 });
 

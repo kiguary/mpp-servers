@@ -38,11 +38,19 @@ Inputs inválidos devolvem HTTP `400` (ou `isError: true` em MCP) **sem cobrar**
 
 ## Sincronização (cron) no plano Free
 - O plano Free dá **10 ms de CPU por Cron Trigger** e 50 queries D1 por invocação, por isso os CSVs (OFAC ~5,9 MB, UE ~35 MB, UK ~50 MB) nunca são lidos numa só execução.
-- **1 único Cron Trigger** `* * * * *`: cada execução faz UM passo — pedido HTTP `Range` de até 1 MiB, parsing CSV incremental byte a byte (`src/csv.ts`), escrita em staging (`sanctions_stage`) com `json_each` (~150 linhas por statement) e progresso guardado em `sanctions_meta` (`sync_job`).
+- O D1 Free limita a conta a **100 000 `rowsWritten`/dia** (partilhado com outras bases). A sincronização é **diff-only**: entidades inalteradas geram **zero** escritas em `sanctions_entities` / `sanctions_fts`.
+- **1 único Cron Trigger** `* * * * *`: cada execução faz UM passo — pedido HTTP `Range` de até 1 MiB, parsing CSV incremental (`src/csv.ts`) e progresso em `sanctions_meta` (`sync_job`).
+- Para cada entidade do bloco calcula-se um hash FNV-1a de `entity_type|primary_name|normalized_name|aliases_json|countries_json|programs_json|remarks`. Só IDs novos ou alterados fazem `INSERT`/`UPDATE` + refresh FTS5 (apaga a linha antiga e insere a nova). Linhas de produção com `content_hash IS NULL` são comparadas recalculando o hash a partir das colunas existentes, **sem reescrever** se o conteúdo for igual.
+- IDs vistos em cada bloco ficam em `sanctions_meta` (1 linha por bloco, ~50–80 escritas por fonte). No fim: `SELECT id … WHERE source = ?`, apagam-se só os IDs em falta, e limpam-se as chaves temporárias.
 - Grupos UK com milhares de linhas (> 2 MB) que atravessam blocos são guardados em `sync_acc` e continuados no passo seguinte.
-- No fim de cada fonte, um passo faz o swap atómico staging → `sanctions_entities` + reconstrução do FTS5 dessa fonte (os dados antigos continuam pesquisáveis durante a sincronização).
-- Se o ETag/Last-Modified/tamanho do ficheiro não mudou, a fonte é saltada (poupa escritas D1).
-- Ordem: OFAC (SDN + ALT) → EU → UK → repete quando a última verificação tiver mais de 20 h. Um ciclo completo com ficheiros alterados demora ~80–100 passos (~1,5 h a 1 passo/minuto).
+- OFAC: primeiro lê `ALT.CSV` para blobs compactos em `sanctions_meta`, depois `SDN.CSV` já com aliases, para o hash incluir os a.k.a. oficiais.
+- Se o ETag/Last-Modified/tamanho do ficheiro não mudou, a fonte é saltada (0 trabalho de parsing).
+- **Calendário UTC:** OFAC só arranca à **segunda** (`getUTCDay() === 1`), EU à **quarta** (`=== 3`), UK à **sexta** (`=== 5`). Um `sync_job` já em curso continua até acabar, mesmo depois da meia-noite.
+- **Tecto diário** `MAX_DAILY_D1_WRITES` (omissão **30 000**, configurável por env): conta-se ~4 `rowsWritten` por upsert/delete de entidade (FTS5) + 1 por escrita meta, chave `daily_writes_YYYY-MM-DD`. Se o bloco seguinte ultrapassar o tecto, o cron pausa sem erro e retoma no dia UTC seguinte, deixando ≥70 000 escritas para o resto da conta.
+- Uma actualização típica que altere ~50 entidades escreve ~250 linhas D1, em vez de reconstruir as ~34 000 entidades.
+
+### Migração D1
+Aplicar `migrations/0002_diff_sync.sql` (`ALTER TABLE sanctions_entities ADD COLUMN content_hash TEXT`) na base de produção `sanctions-screen-mpp` **antes** de fazer deploy do Worker novo. A migração é compatível com as 34 122 entidades já carregadas por `0001_init.sql`.
 
 ## Desenvolvimento e testes locais
 ```bash
@@ -57,6 +65,6 @@ npm run dry-run
 
 ## Checklist de produção (apenas após aprovação explícita do André)
 1. Criar base D1 gratuita `sanctions-screen-mpp` e substituir o `database_id` placeholder em `wrangler.jsonc`.
-2. Aplicar migração remota e fazer deploy do Worker + Cron Trigger.
+2. Aplicar migrações remotas (`0001_init.sql` e `0002_diff_sync.sql`) **antes** do deploy do Worker + Cron Trigger.
 3. Carga inicial (seed remoto a partir de SQL gerado localmente, ou deixar o cron incremental carregar) e configurar secrets (`MPP_SECRET_KEY`, `MPP_RECIPIENT`).
 4. Submeter `server.json` no Official MCP Registry (`dev.workers.kiguary.sanctions-screen/sanctions-screen`) e registar no MPPScan.
