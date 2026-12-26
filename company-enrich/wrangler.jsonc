@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "company-enrich",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "company-enrich-mpp",
+      // Placeholder: replace with the production D1 id for company-enrich-mpp after approval.
+      "database_id": "00000000-0000-4000-8000-00000000ce01",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "PRICE_COMPANY": "0.008",
+    "PRICE_EMAIL_INFRA": "0.003",
+    "PRICE_BATCH": "0.05",
+    "MPP_TESTNET": "false",
+    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50"
+  }
+  // Secrets em produção (só após aprovação): MPP_SECRET_KEY, MPP_RECIPIENT
+}

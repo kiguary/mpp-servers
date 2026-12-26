@@ -21,6 +21,7 @@ The services run on Cloudflare Workers, but nothing in the protocol depends on t
 | [`pkg-trust`](./pkg-trust) | Deterministic 0–100 trust score for software packages: SPDX license, OpenSSF Scorecard, dependency graph, OSV malware, maintenance and typosquatting risk | `GET /v1/package` — $0.003<br>`POST /v1/batch` (1–25) — $0.02 | `check_package_trust` ($0.003), `check_batch_trust` ($0.02), `list_ecosystems` (free) | [Worker](https://pkg-trust.kiguary.workers.dev) · [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.workers.kiguary.pkg-trust%2Fpkg-trust) · [MPPScan](https://mppscan.com/server/54b233acf7abc32778cf8900c85919c50cb4dda51f190205d8f42d4ae08f350b) |
 | [`sanctions-screen`](./sanctions-screen) | Name screening against the official OFAC SDN, EU consolidated financial sanctions (FSF) and UK Sanctions List, with aliases and fuzzy matching | `GET /v1/screen` — $0.01<br>`GET /v1/entity/{id}` — $0.005<br>`POST /v1/batch` (1–10) — $0.04 | `screen_name` ($0.01), `get_sanctioned_entity` ($0.005), `screen_batch` ($0.04), `list_sanctions_sources` (free) | [Worker](https://sanctions-screen.kiguary.workers.dev) · [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.workers.kiguary.sanctions-screen%2Fsanctions-screen) · [MPPScan](https://mppscan.com/server/f4d3f9f7674c260f9647bd5e675ed5996694899618087a33992de77987f30056) |
 | [`eu-tenders`](./eu-tenders) | Search EU public procurement notices on TED (Tenders Electronic Daily) with simple filters (country, keyword, CPV, date range) and fetch full notice details | `GET /v1/search` — $0.005<br>`GET /v1/notice/{id}` — $0.005 | `search_eu_tenders` ($0.005), `get_eu_tender_notice` ($0.005), `list_eu_countries_and_cpv` (free) | [Worker](https://eu-tenders.kiguary.workers.dev) · [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.workers.kiguary.eu-tenders%2Feu-tenders) · [MPPScan](https://mppscan.com/server/2cbd05a3ae535c30eaa060bc6f052eeb8e79163c3de45ec427c1cdb476dabb7d) |
+| [`company-enrich`](./company-enrich) | B2B company enrichment from the public website, Cloudflare DNS-over-HTTPS and optional GLEIF LEI matching (pending production deploy) | `GET /v1/company` — $0.008<br>`GET /v1/email-infra` — $0.003<br>`POST /v1/batch` — $0.05<br>free: `GET /v1/signals` | `enrich_company` ($0.008), `check_email_infra` ($0.003), `enrich_companies_batch` ($0.05), `list_enrichment_signals` (free) | Worker URL reserved: `https://company-enrich.kiguary.workers.dev` (not deployed yet) |
 
 Every service also serves these free routes: `GET /health`, `GET /openapi.json` and `GET /.well-known/mcp-registry-auth`.
 
@@ -34,6 +35,7 @@ mpp-servers/
 ├── pkg-trust/
 ├── sanctions-screen/
 ├── eu-tenders/
+├── company-enrich/
 ├── .github/workflows/ci.yml
 └── LICENSE
 ```
