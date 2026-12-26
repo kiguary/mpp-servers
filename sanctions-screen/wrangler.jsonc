@@ -15,8 +15,8 @@
   ],
   "triggers": {
     // 1 único Cron Trigger (a conta Free tem 5 no total; vuln-risk usa 1).
-    // (cadência de 1 minuto para concluir a sincronização diária em poucas horas). Cada execução faz UM passo pequeno da sincronização incremental (Range + bloco <= 192 KiB),
-    // porque o plano Free limita o cron a 10 ms de CPU.
+    // Cadência de 1 minuto: cada execução faz UM passo pequeno (Range + bloco <= 1 MiB).
+    // Novos checks só arrancam no dia UTC da fonte (OFAC=segunda, EU=quarta, UK=sexta).
     "crons": ["* * * * *"]
   },
   "vars": {
@@ -24,7 +24,8 @@
     "PRICE_ENTITY": "0.005",
     "PRICE_BATCH": "0.04",
     "MPP_TESTNET": "false",
-    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50"
+    "MPP_CURRENCY": "0x20c000000000000000000000b9537d11c60e8b50",
+    "MAX_DAILY_D1_WRITES": "30000"
   }
   // Secrets em produção (só após aprovação do André): MPP_SECRET_KEY, MPP_RECIPIENT
 }

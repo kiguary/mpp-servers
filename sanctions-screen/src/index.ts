@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createLegacyMcpHandler } from "agents/mcp";
 import { Mppx, Store, tempo, Transport } from "mppx/server";
 import { z } from "zod";
-import { syncStep } from "./ingest";
+import { resolveMaxDailyWrites, syncStep } from "./ingest";
 import { DEFAULT_THRESHOLD, getEntity, screenBatch, screenName, type ScreenQuery } from "./screen";
 import { normalizeName } from "./normalize";
 import { SOURCE_FEEDS, type EntityType, type Source } from "./sources";
@@ -16,6 +16,7 @@ export type AppEnv = {
   PRICE_SCREEN?: string;
   PRICE_ENTITY?: string;
   PRICE_BATCH?: string;
+  MAX_DAILY_D1_WRITES?: string;
 };
 
 const VERSION = "0.1.0";
@@ -487,7 +488,7 @@ export default {
   async scheduled(_controller: ScheduledController, env: AppEnv, _ctx: ExecutionContext) {
     if (!env.DB) return;
     try {
-      const res = await syncStep(env.DB);
+      const res = await syncStep(env.DB, new Date().toISOString(), { maxDailyWrites: resolveMaxDailyWrites(env.MAX_DAILY_D1_WRITES) });
       console.log("[sanctions-screen] sync step:", JSON.stringify(res));
     } catch (e) {
       console.error("[sanctions-screen] sync error:", e instanceof Error ? e.message : String(e));
