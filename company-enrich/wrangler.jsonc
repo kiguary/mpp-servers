@@ -8,8 +8,8 @@
     {
       "binding": "DB",
       "database_name": "company-enrich-mpp",
-      // Placeholder: replace with the production D1 id for company-enrich-mpp after approval.
-      "database_id": "00000000-0000-4000-8000-00000000ce01",
+      // Production D1 company-enrich-mpp (Free plan).
+      "database_id": "22df55f2-71c4-4076-aee6-f809c22c7822",
       "migrations_dir": "migrations"
     }
   ],

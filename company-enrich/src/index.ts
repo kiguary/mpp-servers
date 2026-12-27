@@ -21,8 +21,8 @@ export type AppEnv = {
 const VERSION = "0.1.0";
 const CANONICAL_ORIGIN = "https://company-enrich.kiguary.workers.dev";
 const DEFAULT_CURRENCY = "0x20c000000000000000000000b9537d11c60e8b50";
-// Placeholder Ed25519 public key; replace on MCP Registry publication after deploy approval.
-const MCP_REGISTRY_AUTH = "v=MCPv1; k=ed25519; p=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+// Live Official MCP Registry Ed25519 public key.
+const MCP_REGISTRY_AUTH = "v=MCPv1; k=ed25519; p=BUJiwRqsTtJO/wzkNnoABtmkMjSU1x+dxocjnbZx2Ws=";
 
 const CORS_HEADERS: Record<string, string> = {
   "access-control-allow-origin": "*",
